@@ -25,75 +25,44 @@ public class App {
     public static void main(String[] args) throws Exception {
 
         ExecutorService executor = Executors.newFixedThreadPool(1024);
-        List<Future<Optional<String>>> futures = new ArrayList<>();
 
         var path = Path.of("C:\\Users\\lcord\\Documents\\Naye/urls.csv");
-
-        // =========================
-        // TIEMPO TOTAL INICIO
-        // =========================
-        long tTotalInicio = System.nanoTime();
-
-        // ---- SECCIÓN SECUENCIAL (lectura) ----
         List<String> urls = Files.readAllLines(path);
 
-        CountDownLatch startGate = new CountDownLatch(1);
-        CountDownLatch endGate = new CountDownLatch(urls.size());
-
-        // =========================
-        // TIEMPO PARALELO INICIO
-        // =========================
-        long tParInicio = System.nanoTime();
-
-        for (String url : urls) {
-            futures.add(executor.submit(() -> {
-                startGate.await();
-                try {
-                    var result = new URLExpanderTask(CLIENT, url).call();
-                    result.ifPresent(System.out::println);
-                    return result;
-                } finally {
-                    endGate.countDown();
-                }
-            }));
+        // asegurar mínimo 20
+        if (urls.size() < 20) {
+            throw new IllegalArgumentException("Se requieren al menos 20 URLs");
         }
 
-        startGate.countDown();  // arrancan todos
-        endGate.await();        // espera que terminen todos
+        List<Future<Optional<String>>> futures = new ArrayList<>();
 
-        // =========================
-        // TIEMPO PARALELO FIN
-        // =========================
-        long tParFin = System.nanoTime();
+        long t0 = System.nanoTime();
+
+        for (String url : urls) {
+            futures.add(executor.submit(new URLExpanderTask(CLIENT, url)));
+        }
+
+        // esperar todos
+        for (Future<Optional<String>> f : futures) {
+            f.get();
+        }
+
+        long t1 = System.nanoTime();
 
         executor.shutdown();
 
-        // ---- (opcional) otra sección secuencial ----
-        List<Optional<String>> resultados = futures.stream()
-                .map(f -> {
-                    try {
-                        return f.get();
-                    } catch (Exception e) {
-                        return Optional.<String>empty();
-                    }
-                })
-                .toList();
+        // =====================
+        // PROMEDIOS W y C
+        // =====================
+        double avgW = URLExpanderTask.totalW / (double) URLExpanderTask.count / 1e6;
+        double avgC = URLExpanderTask.totalC / (double) URLExpanderTask.count / 1e6;
 
-        // =========================
-        // TIEMPO TOTAL FIN
-        // =========================
-        long tTotalFin = System.nanoTime();
+        double totalTime = (t1 - t0) / 1e6;
 
-        // =========================
-        // CÁLCULOS
-        // =========================
-        double tTotal = (tTotalFin - tTotalInicio) / 1e6; // ms
-        double tPar   = (tParFin - tParInicio) / 1e6;     // ms
-
-        double P = tPar / tTotal;
-
-        System.out.println("Tiempo total (ms): " + tTotal);
-        System.out.println("Tiempo paralelo (ms): " + tPar);
-        System.out.printf("P = %.4f%n", P);
+        System.out.println("===== RESULTADOS =====");
+        System.out.println("URLs procesadas: " + URLExpanderTask.count);
+        System.out.println("Tiempo total (ms): " + totalTime);
+        System.out.println("W promedio (ms): " + avgW);
+        System.out.println("C promedio (ms): " + avgC);
     }
 }
