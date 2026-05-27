@@ -23,14 +23,27 @@ public class App {
             .build();
 
     public static void main(String[] args) throws Exception {
-        ExecutorService executor = Executors.newFixedThreadPool(8);
+
+        ExecutorService executor = Executors.newFixedThreadPool(1024);
         List<Future<Optional<String>>> futures = new ArrayList<>();
 
         var path = Path.of("C:\\Users\\lcord\\Documents\\Naye/urls.csv");
+
+        // =========================
+        // TIEMPO TOTAL INICIO
+        // =========================
+        long tTotalInicio = System.nanoTime();
+
+        // ---- SECCIÓN SECUENCIAL (lectura) ----
         List<String> urls = Files.readAllLines(path);
+
         CountDownLatch startGate = new CountDownLatch(1);
         CountDownLatch endGate = new CountDownLatch(urls.size());
 
+        // =========================
+        // TIEMPO PARALELO INICIO
+        // =========================
+        long tParInicio = System.nanoTime();
 
         for (String url : urls) {
             futures.add(executor.submit(() -> {
@@ -45,16 +58,42 @@ public class App {
             }));
         }
 
-        // Medir tiempo
-        long t0 = System.nanoTime();
         startGate.countDown();  // arrancan todos
         endGate.await();        // espera que terminen todos
-        long elapsedMs = (System.nanoTime() - t0) / 1_000_000;
+
+        // =========================
+        // TIEMPO PARALELO FIN
+        // =========================
+        long tParFin = System.nanoTime();
 
         executor.shutdown();
 
+        // ---- (opcional) otra sección secuencial ----
+        List<Optional<String>> resultados = futures.stream()
+                .map(f -> {
+                    try {
+                        return f.get();
+                    } catch (Exception e) {
+                        return Optional.<String>empty();
+                    }
+                })
+                .toList();
 
-        // Solo esto se imprime, para tus mediciones
-        System.out.println("Tiempo: " + elapsedMs + " ms");
+        // =========================
+        // TIEMPO TOTAL FIN
+        // =========================
+        long tTotalFin = System.nanoTime();
+
+        // =========================
+        // CÁLCULOS
+        // =========================
+        double tTotal = (tTotalFin - tTotalInicio) / 1e6; // ms
+        double tPar   = (tParFin - tParInicio) / 1e6;     // ms
+
+        double P = tPar / tTotal;
+
+        System.out.println("Tiempo total (ms): " + tTotal);
+        System.out.println("Tiempo paralelo (ms): " + tPar);
+        System.out.printf("P = %.4f%n", P);
     }
 }
