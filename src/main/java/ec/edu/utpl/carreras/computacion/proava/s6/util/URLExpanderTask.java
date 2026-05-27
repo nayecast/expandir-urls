@@ -6,32 +6,57 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Optional;
+import java.util.concurrent.Callable;
 
-public class URLExpanderTask {
+public class URLExpanderTask
+        implements Callable<Optional<String>> {
 
-    private static final HttpClient CLIENT = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(5))
-        .followRedirects(HttpClient.Redirect.ALWAYS)
-        .build();
+    private HttpClient CLIENT;
+    private String urlShortened;
 
-    public Optional<String> expand(String urlShortened) {
+    public URLExpanderTask(
+            HttpClient CLIENT,
+            String urlShortened
+    ) {
+
+        this.CLIENT = CLIENT;
+        this.urlShortened = urlShortened;
+    }
+
+    @Override
+    public Optional<String> call() {
+
         try {
-            var request = HttpRequest.newBuilder()
-                .uri(URI.create(urlShortened))
-                .timeout(Duration.ofSeconds(5))
-                .method("HEAD", HttpRequest.BodyPublishers.noBody())
-                .build();
 
-            HttpResponse<Void> response = CLIENT.send(
-                request,
-                HttpResponse.BodyHandlers.discarding()
-            );
-            return switch (response.statusCode()) {
-                case 200 -> Optional.of(response.uri().toString());
-                default -> Optional.empty();
-            };
-        } catch (Exception _) {
-            return Optional.empty();
+            HttpRequest request =
+                    HttpRequest.newBuilder()
+                            .uri(URI.create(urlShortened))
+                            .timeout(Duration.ofSeconds(5))
+                            .method(
+                                    "HEAD",
+                                    HttpRequest.BodyPublishers.noBody()
+                            )
+                            .build();
+
+            HttpResponse<Void> response =
+                    CLIENT.send(
+                            request,
+                            HttpResponse.BodyHandlers.discarding()
+                    );
+
+            // Si responde correctamente
+            if (response.statusCode() == 200) {
+
+                return Optional.of(
+                        response.uri().toString()
+                );
+            }
+
+        } catch (Exception e) {
+
+
         }
+
+        return Optional.empty();
     }
 }
